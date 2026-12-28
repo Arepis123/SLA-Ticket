@@ -74,9 +74,7 @@ class SlaReport
         $responded = $tickets->filter(fn (Ticket $ticket) => $ticket->first_responded_at !== null);
         $responseDecided = $tickets->filter(fn (Ticket $ticket) => $ticket->first_responded_at !== null || $ticket->isResponseBreached());
         $responseMet = $responseDecided->reject(fn (Ticket $ticket) => $ticket->isResponseBreached())->count();
-        $avgResponse = $responded->isEmpty() ? null : $responded->avg(
-            fn (Ticket $ticket) => $ticket->created_at->diffInMinutes($ticket->first_responded_at),
-        );
+        $avgResponse = $responded->map(fn (Ticket $ticket) => $ticket->responseMinutes())->avg();
 
         return [
             ...$this->summarise($tickets),
@@ -149,15 +147,14 @@ class SlaReport
     }
 
     /**
-     * Minutes from opening to resolution, excluding time the SLA clock was paused.
+     * Whole minutes from opening to resolution, excluding time the SLA clock was
+     * paused or, for a business-hours priority, the office was closed.
      */
     public static function resolutionMinutes(Ticket $ticket): ?int
     {
-        if ($ticket->resolved_at === null) {
-            return null;
-        }
+        $minutes = $ticket->resolutionMinutes();
 
-        return (int) max(0, $ticket->created_at->diffInMinutes($ticket->resolved_at) - $ticket->paused_minutes);
+        return $minutes === null ? null : (int) $minutes;
     }
 
     /**

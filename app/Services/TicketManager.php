@@ -524,22 +524,31 @@ class TicketManager
     }
 
     /**
-     * Re-time open tickets after the office hours or holidays change, so deadlines
+     * Re-time open tickets after the office hours or holidays change, or after the
+     * given priorities switch between the 24/7 and business-hours clock, so deadlines
      * reflect the new calendar. Tickets that already breached keep their deadline,
      * since the breach has been recorded. Returns how many tickets moved.
+     *
+     * @param  list<TicketPriority>|null  $priorities  null for every priority
      */
-    public function recalculateOpenDueDates(): int
+    public function recalculateOpenDueDates(?array $priorities = null): int
     {
         $moved = 0;
 
         Ticket::query()
             ->unresolved()
             ->whereNull('resolution_breached_at')
+            ->when($priorities !== null, fn ($query) => $query->whereIn('priority', $priorities))
             ->lazyById()
             ->each(function (Ticket $ticket) use (&$moved) {
                 $ticket->recalculateDueDates();
 
                 if ($ticket->isDirty(['response_due_at', 'resolution_due_at'])) {
+                    // No longer at risk on the new deadline, so let the warning fire again later.
+                    if ($ticket->at_risk_notified_at && $ticket->resolutionProgress() < config('sla.at_risk_threshold')) {
+                        $ticket->at_risk_notified_at = null;
+                    }
+
                     Ticket::withoutTimestamps(fn () => $ticket->save());
                     $moved++;
                 }

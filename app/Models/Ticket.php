@@ -11,6 +11,7 @@ use App\Enums\TicketStatus;
 use App\Support\BusinessCalendar;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Carbon\CarbonInterval;
 use Database\Factories\TicketFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -394,6 +395,43 @@ class Ticket extends Model
     }
 
     /**
+     * Seconds between two moments on this ticket's own clock (24/7 or business
+     * hours); zero when the end is not after the start.
+     */
+    protected function clockSecondsBetween(CarbonInterface $from, CarbonInterface $to): int
+    {
+        return $this->usesBusinessHours()
+            ? app(BusinessCalendar::class)->secondsBetween($from, $to)
+            : max(0, (int) $from->diffInSeconds($to, false));
+    }
+
+    /**
+     * Minutes from opening to the first response on the ticket's own clock, or
+     * null when there has been none yet.
+     */
+    public function responseMinutes(): ?float
+    {
+        return $this->first_responded_at === null
+            ? null
+            : $this->clockSecondsBetween($this->created_at, $this->first_responded_at) / 60;
+    }
+
+    /**
+     * Minutes from opening to resolution on the ticket's own clock with paused
+     * time left out, or null while it is unresolved.
+     */
+    public function resolutionMinutes(): ?float
+    {
+        if ($this->resolved_at === null) {
+            return null;
+        }
+
+        $paused = $this->usesBusinessHours() ? $this->paused_business_minutes : $this->paused_minutes;
+
+        return max(0, $this->clockSecondsBetween($this->created_at, $this->resolved_at) / 60 - $paused);
+    }
+
+    /**
      * Percentage of the resolution window that has been used, measured on the
      * ticket's own clock (24/7 or business hours) with paused time left out.
      */
@@ -453,13 +491,18 @@ class Ticket extends Model
     }
 
     /**
-     * Short "time left" / "overdue by" label for the resolution target.
+     * Short "time left" / "overdue by" label for the resolution target, counted
+     * on the ticket's own clock so closed hours never appear in it.
      */
     public function resolutionCountdown(): string
     {
         if ($this->isMerged()) {
             // The foreign key nulls itself if the primary is deleted, so a merged ticket always has one.
             return __('Merged into :reference', ['reference' => $this->mergedInto->reference]);
+        }
+
+        if ($this->usesBusinessHours()) {
+            return $this->businessCountdown();
         }
 
         if ($this->status->isFinished()) {
@@ -472,5 +515,30 @@ class Ticket extends Model
         return $now->greaterThan($this->resolution_due_at)
             ? __('Overdue by :time', ['time' => $this->resolution_due_at->diffForHumans($now, syntax: CarbonInterface::DIFF_ABSOLUTE, parts: 2)])
             : __(':time left', ['time' => $now->diffForHumans($this->resolution_due_at, syntax: CarbonInterface::DIFF_ABSOLUTE, parts: 2)]);
+    }
+
+    /**
+     * The countdown for a business-hours ticket. Days are left out because a
+     * working day is shorter than 24 hours, so "2 days" would be ambiguous.
+     */
+    protected function businessCountdown(): string
+    {
+        $format = function (int $seconds): string {
+            $minutes = intdiv($seconds, 60);
+
+            return $minutes === 0
+                ? __('less than a minute')
+                : CarbonInterval::create(0, 0, 0, 0, intdiv($minutes, 60), $minutes % 60)->forHumans();
+        };
+
+        if ($this->status->isFinished()) {
+            return __('Resolved in :time', ['time' => $format((int) round($this->resolutionMinutes() * 60))]);
+        }
+
+        $now = $this->clockNow();
+
+        return $now->greaterThan($this->resolution_due_at)
+            ? __('Overdue by :time', ['time' => $format($this->clockSecondsBetween($this->resolution_due_at, $now))])
+            : __(':time left', ['time' => $format($this->clockSecondsBetween($now, $this->resolution_due_at))]);
     }
 }

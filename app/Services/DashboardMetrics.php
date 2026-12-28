@@ -72,14 +72,10 @@ class DashboardMetrics
             ->visibleTo($this->user)
             ->whereNotNull('first_responded_at')
             ->where('created_at', '>=', now()->subDays(30))
-            ->get(['created_at', 'first_responded_at']);
+            ->get(['priority', 'created_at', 'first_responded_at']);
 
-        $avgResponse = $responded->isEmpty() ? null : $responded->avg(
-            fn (Ticket $ticket) => $ticket->created_at->diffInMinutes($ticket->first_responded_at),
-        );
-        $avgResolution = $resolved->isEmpty() ? null : $resolved->avg(
-            fn (Ticket $ticket) => max(0, $ticket->created_at->diffInMinutes($ticket->resolved_at) - $ticket->paused_minutes),
-        );
+        $avgResponse = $responded->map(fn (Ticket $ticket) => $ticket->responseMinutes())->avg();
+        $avgResolution = $resolved->map(fn (Ticket $ticket) => $ticket->resolutionMinutes())->avg();
 
         return [
             'open' => $unresolved->count(),

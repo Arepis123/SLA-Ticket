@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\ResolutionType;
 use App\Enums\SlaState;
 use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
@@ -13,10 +14,13 @@ use App\Models\Project;
 use App\Models\SlaPolicy;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Services\DashboardMetrics;
+use App\Services\SlaReport;
 use App\Services\TicketManager;
 use App\Support\BusinessCalendar;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Notification;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -322,6 +326,83 @@ class BusinessHoursTest extends TestCase
         $this->assertTrue($ticket->response_due_at->equalTo($responseDue), 'The breached response deadline is kept.');
         $this->assertTrue($ticket->isResponseBreached());
         $this->assertTrue($ticket->resolution_due_at->equalTo($this->at('2026-10-20 15:00')), 'The open resolution deadline still moves.');
+    }
+
+    public function test_the_countdown_leaves_out_closed_hours(): void
+    {
+        $this->travelToLocal('2026-10-16 17:00');
+        $ticket = $this->openTicket(TicketPriority::High);
+        $this->assertSame('24 hours left', $ticket->resolutionCountdown());
+
+        // One business hour used on Friday; nothing moves over the weekend.
+        foreach (['2026-10-16 18:00', '2026-10-17 12:00', '2026-10-18 23:00', '2026-10-19 09:00'] as $moment) {
+            $this->travelToLocal($moment);
+            $this->assertSame('23 hours left', $ticket->resolutionCountdown(), $moment);
+            $this->assertSame(SlaState::OnTrack, $ticket->slaState(), $moment);
+        }
+
+        // Due Wednesday 14:00: 4h late at closing time, still 4h late on Thursday morning.
+        foreach (['2026-10-21 18:00', '2026-10-22 08:00'] as $moment) {
+            $this->travelToLocal($moment);
+            $this->assertSame('Overdue by 4 hours', $ticket->resolutionCountdown(), $moment);
+        }
+    }
+
+    public function test_resolution_and_response_times_leave_out_closed_hours(): void
+    {
+        $this->travelToLocal('2026-10-16 17:00');
+        $ticket = $this->openTicket(TicketPriority::High);
+
+        $this->travelToLocal('2026-10-19 10:00');
+        $this->manager->comment($ticket, $this->admin, 'Looking into it');
+        $this->travelToLocal('2026-10-19 11:30');
+        $this->manager->changeStatus($ticket->fresh(), TicketStatus::Resolved, $this->admin, ResolutionType::CodeChange);
+        $ticket->refresh();
+
+        // Friday 17:00-18:00, then Monday from 09:00.
+        $this->assertSame('Resolved in 3 hours 30 minutes', $ticket->resolutionCountdown());
+        $this->assertSame(210, SlaReport::resolutionMinutes($ticket));
+
+        $summary = SlaReport::fromInput('2026-10-01', '2026-10-31')->summary();
+        $this->assertSame(120, $summary['avg_response_minutes']);
+        $this->assertSame(210, $summary['avg_resolution_minutes']);
+
+        $stats = (new DashboardMetrics($this->admin))->stats();
+        $this->assertSame(120, $stats['avg_response_minutes']);
+        $this->assertSame(210, $stats['avg_resolution_minutes']);
+    }
+
+    public function test_switching_a_priority_to_business_hours_re_times_its_open_tickets(): void
+    {
+        SlaPolicy::query()->delete();
+        Cache::memo()->forget('sla-policies');
+        Holiday::create(['date' => '2026-12-25', 'name' => 'Christmas']);
+
+        // On the 24/7 clock a 3 day target set on Thursday runs out on Sunday.
+        $this->travelToLocal('2026-12-24 14:00');
+        $medium = $this->openTicket(TicketPriority::Medium);
+        $critical = $this->openTicket(TicketPriority::Critical);
+        $criticalDue = $critical->resolution_due_at;
+        $this->assertTrue($medium->resolution_due_at->equalTo($this->at('2026-12-27 14:00')));
+
+        $this->travelToLocal('2026-12-24 15:00');
+        $medium->forceFill(['at_risk_notified_at' => now()])->save();
+
+        Livewire::actingAs($this->admin)->test(SlaPolicies::class)
+            ->set('businessHours.medium', true)
+            ->call('save')
+            ->assertHasNoErrors();
+
+        // 72 business hours: Thu 4h, seven full days from Mon 28 Dec to Tue 5 Jan, then 5h on Wed.
+        $medium->refresh();
+        $this->assertTrue($medium->resolution_due_at->equalTo($this->at('2027-01-06 14:00')));
+        $this->assertNull($medium->at_risk_notified_at, 'The at-risk warning can fire again on the new deadline.');
+        $this->assertTrue($critical->fresh()->resolution_due_at->equalTo($criticalDue), 'Priorities that did not switch are left alone.');
+
+        $this->travelToLocal('2026-12-27 15:00');
+        $this->manager->checkSla();
+        $this->assertSame(SlaState::OnTrack, $medium->fresh()->slaState());
+        $this->assertNull($medium->fresh()->resolution_breached_at);
     }
 
     public function test_only_admins_reach_the_business_hours_page(): void
