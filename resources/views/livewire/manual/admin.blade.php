@@ -18,7 +18,7 @@
             <x-manual.steps bullets>
                 <li>{{ __('Click "Add client" and enter the company name and contact details.') }}</li>
                 <li>{{ __('Use the "…" menu on a row to edit it or jump to its systems. The Systems and Users counts are links too.') }}</li>
-                <li>{{ __('Switch a client to Inactive to stop new tickets: its systems disappear from the bug report form. Existing tickets are kept.') }}</li>
+                <li>{{ __('Switch a client to Inactive to stop new tickets for all its systems at once: they disappear from the bug report form. Existing tickets are kept. If only some systems are ending, or they end on different dates, use "Stopping new tickets" in section 5 instead.') }}</li>
                 <li>{{ __('Delete is only allowed for a client that has no tickets. Otherwise deactivate it.') }}</li>
             </x-manual.steps>
         </flux:accordion.item>
@@ -26,7 +26,7 @@
         <flux:accordion.item :heading="__('3. Projects (systems)')">
             <x-manual.steps bullets>
                 <li>{{ __('Click "Add system", choose the client, and enter the system name. Code and URL are optional.') }}</li>
-                <li>{{ __('Inactive systems are hidden from the bug report form but keep their ticket history.') }}</li>
+                <li>{{ __('Inactive systems are hidden from the bug report form but keep their ticket history. To stop new tickets from a certain date and let the client know why, use "Stopping new tickets" in section 5 instead.') }}</li>
                 <li>{{ __('The "Open / total tickets" number links to that system\'s tickets.') }}</li>
                 <li>{{ __('A system with tickets cannot be deleted; deactivate it instead.') }}</li>
             </x-manual.steps>
@@ -76,7 +76,7 @@
             <x-manual.steps bullets class="mt-3">
                 <li>{{ __('Enter hours (decimals allowed, for example 0.5 for 30 minutes) and click "Save policies".') }}</li>
                 <li>{{ __('The resolution target must be at least as long as the response target.') }}</li>
-                <li>{{ __('New targets apply to tickets opened afterwards, and to a ticket whose priority is changed. Tickets that are already open keep their current deadlines. The same goes for switching a priority\'s Clock.') }}</li>
+                <li>{{ __('New targets apply to tickets opened afterwards, and to a ticket whose priority is changed. Tickets that are already open keep their current deadlines, unless you switch their priority\'s Clock: then they are recalculated straight away. Tickets that already breached keep their deadline.') }}</li>
                 <li>{{ __('Each priority\'s "Clock" is either 24/7 or Business hours. A business-hours clock only runs during the opening hours set under Administration → Business Hours, and never on holidays. A common setup is Critical on 24/7 and everything else on business hours.') }}</li>
                 <li>{{ __('Either clock pauses while a ticket is Pending Client, Resolved or Closed.') }}</li>
             </x-manual.steps>
@@ -87,8 +87,20 @@
                 <li>{{ __('Add public holidays with a date and a name. The office counts as closed all day.') }}</li>
                 <li>{{ __('Saving the hours or adding or removing a holiday recalculates the deadlines of open tickets straight away. Tickets that already breached keep their deadline.') }}</li>
                 <li>{{ __('Times are in the timezone shown at the top of the page (SLA_TIMEZONE, below). Check it before you rely on the hours.') }}</li>
-                <li>{{ __('Clients can still report bugs at any time. A ticket on a business-hours priority that arrives at night, at the weekend or on a holiday starts counting when the office next opens; one on a 24/7 priority starts counting straight away.') }}</li>
+                <li>{{ __('Clients can still report bugs outside business hours. A ticket on a business-hours priority that arrives at night, at the weekend or on a holiday starts counting when the office next opens; one on a 24/7 priority starts counting straight away.') }}</li>
                 <li>{{ __('Clients choose the severity themselves, so a 24/7 priority is the faster one to pick out of hours. Lower it on the ticket if it was chosen too high; the deadlines are then recalculated on that priority\'s clock.') }}</li>
+            </x-manual.steps>
+
+            <flux:heading class="mt-4 mb-2">{{ __('Stopping new tickets') }}</flux:heading>
+            <x-manual.steps bullets>
+                <li>{{ __('Use this when maintenance for a system ends. Open Administration → Business Hours and go to "Stop new tickets".') }}</li>
+                <li>{{ __('Choose the client, then the system that is ending, or "All systems" for the whole client. Each system can have its own date, and the client\'s other systems stay open.') }}</li>
+                <li>{{ __('"Stop from" is the first day tickets are refused. If a contract ends on 31 December, choose 1 January.') }}</li>
+                <li>{{ __('A date in the future is shown as "Scheduled" and takes effect by itself at midnight. To change the date, add the same client and system again.') }}</li>
+                <li>{{ __('Once stopped, the system can no longer be chosen on the bug report form, and the form says so. If all of a client\'s systems are stopped, a notice replaces the form.') }}</li>
+                <li>{{ __('Tickets the client already has carry on: they can still reply, confirm a fix or reopen it.') }}</li>
+                <li>{{ __('The client is not emailed about a stop and sees nothing before the date, so tell them in advance.') }}</li>
+                <li>{{ __('Click "Allow again" to remove the stop.') }}</li>
             </x-manual.steps>
         </flux:accordion.item>
 
@@ -108,7 +120,7 @@
             <flux:text>{{ __('Reports shows SLA performance for the tickets opened in a period you choose. Only administrators can open it.') }}</flux:text>
             <x-manual.steps bullets>
                 <li>{{ __('Pick a date range (or a preset such as "Last 30 Days"), and optionally one client or system.') }}</li>
-                <li>{{ __('The cards show tickets opened, resolved and breached, SLA compliance, and average first-response and resolution times.') }}</li>
+                <li>{{ __('The cards show tickets opened, resolved and breached, SLA compliance, and average first-response and resolution times. For a priority on the business-hours clock, the averages count business hours only.') }}</li>
                 <li>{{ __('The Breakdown tabs split the same figures by client, system, priority, assignee and category.') }}</li>
                 <li>{{ __('"Export" downloads the chosen filters either as a PDF report with the company logo in the header, or as a CSV with one row per ticket, ready for Excel.') }}</li>
             </x-manual.steps>

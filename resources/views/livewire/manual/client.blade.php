@@ -53,6 +53,10 @@
             @include('livewire.manual.partials.sla-targets')
             <flux:text size="sm" class="mt-2">{{ __('Please choose honestly. The support team may adjust the priority after reviewing your report.') }}</flux:text>
             <flux:text size="sm" class="mt-2">{{ __('You can report a bug at any time. For a severity counted in business hours, a report sent at night, at the weekend or on a public holiday starts counting when our office next opens.') }}</flux:text>
+
+            <flux:heading class="mt-4 mb-2">{{ __('If a system no longer accepts new tickets') }}</flux:heading>
+            <flux:text>{{ __('New tickets for a system can be stopped, for example when its maintenance ends. That system can then no longer be chosen, and the form tells you which one it is. You can still report bugs for your other systems. If all your systems are stopped, you see a notice instead of the form.') }}</flux:text>
+            <flux:text class="mt-2">{{ __('Tickets you already have are not affected: you can still follow them, reply, confirm a fix or reopen them. Contact the administrator if you think a system was stopped by mistake.') }}</flux:text>
         </flux:accordion.item>
 
         <flux:accordion.item :heading="__('4. Following your tickets')">

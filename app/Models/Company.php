@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Concerns\StopsNewTickets;
+use Carbon\CarbonImmutable;
 use Database\Factories\CompanyFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -15,12 +17,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $phone
  * @property string|null $contact_person
  * @property bool $is_active
+ * @property CarbonImmutable|null $tickets_stopped_from First day new tickets are refused, in the office's timezone
  */
-#[Fillable(['name', 'email', 'phone', 'contact_person', 'is_active'])]
+#[Fillable(['name', 'email', 'phone', 'contact_person', 'is_active', 'tickets_stopped_from'])]
 class Company extends Model
 {
     /** @use HasFactory<CompanyFactory> */
-    use HasFactory;
+    use HasFactory, StopsNewTickets;
 
     /**
      * @return array<string, string>
@@ -29,6 +32,7 @@ class Company extends Model
     {
         return [
             'is_active' => 'boolean',
+            'tickets_stopped_from' => 'date',
         ];
     }
 

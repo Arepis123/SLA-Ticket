@@ -23,6 +23,8 @@ class ManualTest extends TestCase
             ->assertSee('Client guide')
             ->assertSee('Reporting a bug')
             ->assertSee('Seeing what the team has done')
+            ->assertSee('If a system no longer accepts new tickets')
+            ->assertDontSee('Stopping new tickets')
             ->assertSee('Daily reminders')
             ->assertSee('Enable on this device')
             ->assertSee('Choosing which emails you get')

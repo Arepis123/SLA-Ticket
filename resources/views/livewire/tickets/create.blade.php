@@ -13,7 +13,15 @@
         <flux:text class="mt-1">{{ __('Tell us what went wrong. The more detail you give, the faster we can fix it.') }}</flux:text>
     </div>
 
-    @if ($this->projects->isEmpty())
+    @if ($this->projects->isEmpty() && $this->stoppedProjects->isNotEmpty())
+        <flux:callout icon="no-symbol" color="amber">
+            <flux:callout.heading>{{ __('New tickets are no longer accepted') }}</flux:callout.heading>
+            <flux:callout.text>
+                {{ __('Ticket submission has been stopped for :systems. You can still follow and reply to the tickets you already have. Please contact the administrator if you need help.', ['systems' => $this->stoppedProjects->pluck('name')->join(', ', __(' and '))]) }}
+                <flux:link :href="route('tickets.index')" wire:navigate>{{ __('View tickets') }}</flux:link>
+            </flux:callout.text>
+        </flux:callout>
+    @elseif ($this->projects->isEmpty())
         <flux:callout icon="exclamation-triangle" color="amber">
             <flux:callout.heading>{{ __('No systems available') }}</flux:callout.heading>
             <flux:callout.text>{{ __('There are no active systems linked to your account yet. Please contact the administrator.') }}</flux:callout.text>
@@ -27,6 +35,10 @@
                             <flux:select.option :value="$project->id">{{ $project->name }}</flux:select.option>
                         @endforeach
                     </flux:select>
+
+                    @if ($this->stoppedProjects->isNotEmpty())
+                        <flux:text size="sm">{{ __('No longer accepting new tickets: :systems.', ['systems' => $this->stoppedProjects->pluck('name')->join(', ')]) }}</flux:text>
+                    @endif
 
                     <flux:input wire:model="title" :label="__('Summary')" :placeholder="__('e.g. Invoice PDF shows wrong total')" required maxlength="200" />
                 </div>

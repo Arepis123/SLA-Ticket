@@ -110,4 +110,65 @@
             </flux:table>
         @endif
     </flux:card>
+
+    {{-- Stop new tickets --}}
+    <flux:card class="space-y-4">
+        <div>
+            <flux:heading size="lg">{{ __('Stop new tickets') }}</flux:heading>
+            <flux:text class="mt-1">{{ __('Stop a client, or just one of its systems, from submitting new tickets, for example when maintenance ends. Tickets already open carry on as normal.') }}</flux:text>
+        </div>
+
+        <form wire:submit="stopTickets" class="flex flex-wrap items-start gap-3">
+            <div class="min-w-48 flex-1">
+                <flux:select variant="listbox" searchable wire:model.live="stopCompany" :label="__('Client')" :placeholder="__('Choose client…')">
+                    @foreach ($this->companies as $company)
+                        <flux:select.option :value="$company->id">{{ $company->name }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+            </div>
+            <div class="min-w-48 flex-1">
+                <flux:select variant="listbox" searchable wire:model="stopProject" wire:key="stop-project-{{ $stopCompany }}" :label="__('System')" :disabled="$stopCompany === ''">
+                    <flux:select.option value="">{{ __('All systems') }}</flux:select.option>
+                    @foreach ($this->companyProjects as $project)
+                        <flux:select.option :value="$project->id">{{ $project->name }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+            </div>
+            <flux:date-picker wire:model="stopFrom" :label="__('Stop from')" class="w-48" />
+            <flux:button type="submit" icon="no-symbol" class="mt-6">{{ __('Stop tickets') }}</flux:button>
+        </form>
+
+        @if ($this->stoppedCompanies->isEmpty() && $this->stoppedProjects->isEmpty())
+            <flux:text class="py-4 text-center">{{ __('All active clients can submit tickets.') }}</flux:text>
+        @else
+            <flux:table>
+                <flux:table.columns>
+                    <flux:table.column>{{ __('Client') }}</flux:table.column>
+                    <flux:table.column>{{ __('System') }}</flux:table.column>
+                    <flux:table.column>{{ __('Stop from') }}</flux:table.column>
+                    <flux:table.column></flux:table.column>
+                </flux:table.columns>
+                <flux:table.rows>
+                    @foreach ([...$this->stoppedCompanies, ...$this->stoppedProjects] as $target)
+                        @php($isProject = $target instanceof \App\Models\Project)
+                        <flux:table.row :key="($isProject ? 'project-' : 'company-').$target->id">
+                            <flux:table.cell variant="strong">{{ $isProject ? $target->company->name : $target->name }}</flux:table.cell>
+                            <flux:table.cell>{{ $isProject ? $target->name : __('All systems') }}</flux:table.cell>
+                            <flux:table.cell class="whitespace-nowrap tabular-nums">
+                                {{ $target->tickets_stopped_from->translatedFormat('D, d M Y') }}
+                                @if ($target->hasStoppedNewTickets())
+                                    <flux:badge size="sm" color="red">{{ __('Stopped') }}</flux:badge>
+                                @else
+                                    <flux:badge size="sm" color="amber">{{ __('Scheduled') }}</flux:badge>
+                                @endif
+                            </flux:table.cell>
+                            <flux:table.cell align="end">
+                                <flux:button size="sm" variant="ghost" wire:click="{{ $isProject ? 'allowProject' : 'allowCompany' }}({{ $target->id }})">{{ __('Allow again') }}</flux:button>
+                            </flux:table.cell>
+                        </flux:table.row>
+                    @endforeach
+                </flux:table.rows>
+            </flux:table>
+        @endif
+    </flux:card>
 </div>

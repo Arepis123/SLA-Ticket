@@ -4,7 +4,9 @@ namespace App\Livewire\Admin;
 
 use App\Enums\TicketPriority;
 use App\Models\BusinessHour;
+use App\Models\Company;
 use App\Models\Holiday;
+use App\Models\Project;
 use App\Models\SlaPolicy;
 use App\Services\TicketManager;
 use App\Support\BusinessCalendar;
@@ -12,6 +14,7 @@ use Carbon\CarbonImmutable;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -30,6 +33,13 @@ class BusinessHours extends Component
 
     public string $holidayName = '';
 
+    public string $stopCompany = '';
+
+    /** Empty stops every system of the client. */
+    public string $stopProject = '';
+
+    public string $stopFrom = '';
+
     public function mount(): void
     {
         $hours = BusinessHour::query()->get()->keyBy('weekday');
@@ -43,6 +53,8 @@ class BusinessHours extends Component
                 'closes_at' => $hour ? substr($hour->closes_at, 0, 5) : '18:00',
             ];
         }
+
+        $this->stopFrom = $this->localNow->format('Y-m-d');
     }
 
     public function saveHours(TicketManager $manager): void
@@ -105,6 +117,104 @@ class BusinessHours extends Component
         unset($this->holidays);
 
         $this->recalculated($manager, __('Holiday removed.'));
+    }
+
+    public function updatedStopCompany(): void
+    {
+        $this->stopProject = '';
+    }
+
+    /**
+     * Refuse new tickets for a client, or for one of its systems, from the chosen day.
+     * Saving one that is already on the list changes its date.
+     */
+    public function stopTickets(): void
+    {
+        $this->validate([
+            'stopCompany' => ['required', Rule::exists('companies', 'id')],
+            'stopProject' => ['nullable', Rule::exists('projects', 'id')->where('company_id', $this->stopCompany)],
+            'stopFrom' => ['required', 'date_format:Y-m-d'],
+        ], attributes: ['stopCompany' => __('client'), 'stopProject' => __('system'), 'stopFrom' => __('date')]);
+
+        $target = $this->stopProject !== ''
+            ? Project::query()->findOrFail($this->stopProject)
+            : Company::query()->findOrFail($this->stopCompany);
+
+        $target->update(['tickets_stopped_from' => $this->stopFrom]);
+
+        $this->reset('stopCompany', 'stopProject');
+        $this->stopFrom = $this->localNow->format('Y-m-d');
+        unset($this->stoppedCompanies, $this->stoppedProjects);
+
+        Flux::toast(variant: 'success', text: $target->hasStoppedNewTickets()
+            ? __('New tickets are stopped for :name.', ['name' => $target->name])
+            : __('New tickets for :name will stop on :date.', ['name' => $target->name, 'date' => $target->tickets_stopped_from->translatedFormat('d M Y')]));
+    }
+
+    public function allowCompany(Company $company): void
+    {
+        $this->allowTickets($company);
+    }
+
+    public function allowProject(Project $project): void
+    {
+        $this->allowTickets($project);
+    }
+
+    protected function allowTickets(Company|Project $target): void
+    {
+        $target->update(['tickets_stopped_from' => null]);
+        unset($this->stoppedCompanies, $this->stoppedProjects);
+
+        Flux::toast(variant: 'success', text: __('The stop on :name is removed.', ['name' => $target->name]));
+    }
+
+    /**
+     * Clients to choose from; inactive ones cannot submit tickets anyway.
+     *
+     * @return Collection<int, Company>
+     */
+    #[Computed]
+    public function companies(): Collection
+    {
+        return Company::query()->where('is_active', true)->orderBy('name')->get();
+    }
+
+    /**
+     * Active systems of the client chosen in the stop form.
+     *
+     * @return Collection<int, Project>
+     */
+    #[Computed]
+    public function companyProjects(): Collection
+    {
+        return Project::query()
+            ->where('is_active', true)
+            ->where('company_id', (int) $this->stopCompany)
+            ->orderBy('name')
+            ->get();
+    }
+
+    /**
+     * Clients stopped as a whole, now or from a later date.
+     *
+     * @return Collection<int, Company>
+     */
+    #[Computed]
+    public function stoppedCompanies(): Collection
+    {
+        return Company::query()->whereNotNull('tickets_stopped_from')->orderBy('name')->get();
+    }
+
+    /**
+     * Systems stopped on their own, now or from a later date.
+     *
+     * @return Collection<int, Project>
+     */
+    #[Computed]
+    public function stoppedProjects(): Collection
+    {
+        return Project::query()->with('company')->whereNotNull('tickets_stopped_from')->orderBy('name')->get();
     }
 
     /**

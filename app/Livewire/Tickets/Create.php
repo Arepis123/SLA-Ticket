@@ -80,16 +80,39 @@ class Create extends Component
     }
 
     /**
-     * Active projects of the client's own company.
+     * Systems the client can report a bug for.
      *
      * @return Collection<int, Project>
      */
     #[Computed]
     public function projects(): Collection
     {
+        return $this->activeProjects->filter(fn (Project $project) => $project->acceptsNewTickets())->values();
+    }
+
+    /**
+     * Systems that no longer take new tickets, to explain why they cannot be chosen.
+     *
+     * @return Collection<int, Project>
+     */
+    #[Computed]
+    public function stoppedProjects(): Collection
+    {
+        return $this->activeProjects->reject(fn (Project $project) => $project->acceptsNewTickets())->values();
+    }
+
+    /**
+     * Active projects of the client's own company.
+     *
+     * @return Collection<int, Project>
+     */
+    #[Computed]
+    public function activeProjects(): Collection
+    {
         $user = Auth::user();
 
         return Project::query()
+            ->with('company')
             ->where('is_active', true)
             ->whereHas('company', fn (Builder $query) => $query->where('is_active', true))
             ->where('company_id', $user->company_id)
@@ -131,7 +154,10 @@ class Create extends Component
             'steps_to_reproduce' => ['nullable', 'string', 'max:5000'],
             'attachments' => ['array', 'max:5'],
             'attachments.*' => ['file', 'max:'.config('sla.attachments.max_kb'), 'mimes:'.config('sla.attachments.mimes')],
-        ], attributes: [
+        ], [
+            // The form may have been open since before the system was stopped.
+            'project_id.in' => __('This system is not accepting new tickets.'),
+        ], [
             'project_id' => __('system'),
             'attachments.*' => __('attachment'),
         ]);

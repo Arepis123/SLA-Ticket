@@ -74,7 +74,7 @@
             <x-manual.steps bullets class="mt-3">
                 <li><flux:text inline variant="strong">{{ __('First response') }}</flux:text> — {{ __('is recorded when a team member sends a reply to the client or changes the status. An internal note does not count.') }}</li>
                 <li><flux:text inline variant="strong">{{ __('Pausing') }}</flux:text> — {{ __('the clock stops while a ticket is Pending Client, Resolved or Closed. When work resumes, the deadlines move back by the time it was paused.') }}</li>
-                <li><flux:text inline variant="strong">{{ __('Outside business hours') }}</flux:text> — {{ __('on a business-hours priority, nights, weekends and holidays do not use up any time. A ticket reported then starts counting when the office opens.') }}</li>
+                <li><flux:text inline variant="strong">{{ __('Outside business hours') }}</flux:text> — {{ __('on a business-hours priority, nights, weekends and holidays do not use up any time. A ticket reported then starts counting when the office opens. The time left or overdue is counted in business hours too, so "12 hours left" can be more than one working day.') }}</li>
                 <li><flux:text inline variant="strong">{{ __('Changing priority') }}</flux:text> — {{ __('recalculates both deadlines from the original opening time using the new priority\'s targets and clock.') }}</li>
                 <li><flux:text inline variant="strong">{{ __('Checks') }}</flux:text> — {{ __('the system re-checks every minute and emails the assignee and the administrators when a ticket becomes at risk or breaches. An open ticket page also refreshes itself every minute, so new replies appear without reloading.') }}</li>
             </x-manual.steps>
@@ -94,7 +94,7 @@
         </flux:accordion.item>
 
         <flux:accordion.item :heading="__('8. Who opens tickets')">
-            <flux:text>{{ __('Only clients can report a bug, so every ticket comes from the client\'s own account. If a client contacts you by phone or email instead, ask them to sign in and use "Report a Bug". This keeps the report, the deadline and the conversation in one place.') }}</flux:text>
+            <flux:text>{{ __('Only clients can report a bug, so every ticket comes from the client\'s own account. If a client contacts you by phone or email instead, ask them to sign in and use "Report a Bug". This keeps the report, the deadline and the conversation in one place. If they are told that new tickets are no longer accepted, an administrator has stopped tickets for that system; ask the administrator.') }}</flux:text>
         </flux:accordion.item>
 
         <flux:accordion.item :heading="__('9. Emails and notifications')">
